@@ -2,7 +2,7 @@ import { app, BrowserWindow } from "electron";
 import { spawn } from "node:child_process";
 import net from "node:net";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.resolve(here, "..");
@@ -38,9 +38,8 @@ function waitForPort(port, timeoutMs = 30000) {
 }
 
 async function runMigrations(dataDir) {
-  const { runMigrations: migrate } = await import(
-    path.resolve(backendDist, "migrate.mjs")
-  );
+  const migrateUrl = pathToFileURL(path.resolve(backendDist, "migrate.mjs"));
+  const { runMigrations: migrate } = await import(migrateUrl.href);
   await migrate(dataDir);
 }
 
