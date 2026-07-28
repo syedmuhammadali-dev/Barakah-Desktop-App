@@ -12,6 +12,7 @@ const backendDist = path.resolve(desktopRoot, "backend-dist");
 
 const BACKEND_PORT = 3002;
 const FRONTEND_PORT = 3000;
+const DB_VIEWER_PORT = 5433;
 
 let backendProcess = null;
 let frontendProcess = null;
@@ -50,6 +51,10 @@ function startBackend(dataDir) {
     {
       env: {
         ...process.env,
+        // Keeps pino on its plain (non-pretty) transport — the pretty
+        // transport needs a thread-stream worker file this bundle doesn't
+        // ship, and the real deployed backend avoids it the same way.
+        NODE_ENV: "production",
         PORT: String(BACKEND_PORT),
         PGLITE_DATA_DIR: dataDir,
         AUTH_MODE: "local",
@@ -58,6 +63,11 @@ function startBackend(dataDir) {
         LOCAL_AUTH_FIRST_NAME:
           process.env.LOCAL_AUTH_FIRST_NAME ?? "Shop Owner",
         CORS_ORIGIN: `http://localhost:${FRONTEND_PORT}`,
+        // Only expose the DB-browsing socket on unpackaged (`npm start`)
+        // dev runs — never in a real installed build, so a shop owner's
+        // data is never reachable this way.
+        ENABLE_DB_VIEWER: String(!app.isPackaged),
+        DB_VIEWER_PORT: String(DB_VIEWER_PORT),
       },
       stdio: "inherit",
     },
@@ -97,6 +107,11 @@ async function createWindow() {
   console.log("Starting backend...");
   startBackend(dataDir);
   await waitForPort(BACKEND_PORT);
+  if (!app.isPackaged) {
+    console.log(
+      `[db-viewer] Dev build — connect pgAdmin/psql to localhost:${DB_VIEWER_PORT} (any username/password, database "postgres") to browse local data.`,
+    );
+  }
 
   console.log("Starting frontend...");
   startFrontend();

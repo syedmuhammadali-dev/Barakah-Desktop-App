@@ -72,6 +72,7 @@ async function buildAll() {
       "mysql2",
       "electron",
       "@electric-sql/pglite",
+      "@electric-sql/pglite-socket",
     ],
     sourcemap: "linked",
     plugins: [esbuildPluginPino({ transports: ["pino-pretty"] })],

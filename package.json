@@ -11,7 +11,8 @@
     "dist": "electron-builder"
   },
   "dependencies": {
-    "@electric-sql/pglite": "^0.2.17",
+    "@electric-sql/pglite": "^0.5.4",
+    "@electric-sql/pglite-socket": "^0.2.7",
     "drizzle-orm": "^0.45.2",
     "helmet": "^8.2.0",
     "pino-http": "^10"

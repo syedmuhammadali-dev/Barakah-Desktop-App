@@ -39,6 +39,18 @@ npm start
 
 On first launch, migrations create the schema in a PGlite data directory under Electron's per-user app-data folder (`app.getPath("userData")/db`) — this is where all local shop data lives, persisted across restarts.
 
+## Browsing the local database with pgAdmin
+
+`npm start` (unpackaged dev runs only — never in a real installed build) also opens a small Postgres wire-protocol socket on the same PGlite instance, so you can inspect the data with a normal Postgres client:
+
+1. Run `npm start` as usual and watch the console for `[db-viewer] Dev build — connect pgAdmin/psql to localhost:5433 ...`.
+2. In pgAdmin: **Add New Server** → any name → Connection tab: Host `localhost`, Port `5433`, Database `postgres`, username/password can be anything (the socket doesn't enforce auth — it's localhost-only and dev-only by design).
+3. You'll see all the real tables (`products`, `sales`, `users`, etc.) with live data from whatever the app is currently doing.
+
+Only one process can hold the PGlite data directory open at a time — this works because the socket server runs *inside* the same backend process that already owns the database (via `db-shim/index.ts`), not as a separate script. Don't try to point a second standalone script at the same data directory while the app is running.
+
+This socket is controlled by `ENABLE_DB_VIEWER`/`DB_VIEWER_PORT` env vars, which `electron/main.js` only sets when `!app.isPackaged` — a real shop owner's installed app never opens this port.
+
 ## Packaging an installer
 
 ```bash
