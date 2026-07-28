@@ -2,7 +2,7 @@ import { app, BrowserWindow } from "electron";
 import { spawn } from "node:child_process";
 import net from "node:net";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const desktopRoot = path.resolve(here, "..");
@@ -38,10 +38,23 @@ function waitForPort(port, timeoutMs = 30000) {
   });
 }
 
-async function runMigrations(dataDir) {
-  const migrateUrl = pathToFileURL(path.resolve(backendDist, "migrate.mjs"));
-  const { runMigrations: migrate } = await import(migrateUrl.href);
-  await migrate(dataDir);
+function runMigrations(dataDir) {
+  // Run in a real, unpatched `node` process — PGlite's WASM engine can
+  // fail to initialize inside Electron's patched main-process Node even
+  // though it works fine under plain `node` (which is how the spawned
+  // backend below also runs it, successfully).
+  return new Promise((resolve, reject) => {
+    const child = spawn(
+      process.execPath,
+      [path.resolve(backendDist, "migrate.mjs"), dataDir],
+      { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, stdio: "inherit" },
+    );
+    child.on("exit", (code) => {
+      if (code === 0) resolve();
+      else reject(new Error(`Migration process exited with code ${code}`));
+    });
+    child.on("error", reject);
+  });
 }
 
 function startBackend(dataDir) {
@@ -51,6 +64,8 @@ function startBackend(dataDir) {
     {
       env: {
         ...process.env,
+        // Run the electron.exe binary as plain Node, not as Electron.
+        ELECTRON_RUN_AS_NODE: "1",
         // Keeps pino on its plain (non-pretty) transport — the pretty
         // transport needs a thread-stream worker file this bundle doesn't
         // ship, and the real deployed backend avoids it the same way.
