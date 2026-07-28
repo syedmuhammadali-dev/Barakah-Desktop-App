@@ -1,0 +1,134 @@
+import { app, BrowserWindow } from "electron";
+import { spawn } from "node:child_process";
+import net from "node:net";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const desktopRoot = path.resolve(here, "..");
+const repoRoot = path.resolve(desktopRoot, "..");
+const frontendDir = path.resolve(repoRoot, "frontend");
+const backendDist = path.resolve(desktopRoot, "backend-dist");
+
+const BACKEND_PORT = 3002;
+const FRONTEND_PORT = 3000;
+
+let backendProcess = null;
+let frontendProcess = null;
+
+function waitForPort(port, timeoutMs = 30000) {
+  const deadline = Date.now() + timeoutMs;
+  return new Promise((resolve, reject) => {
+    (function attempt() {
+      const socket = net.connect(port, "127.0.0.1");
+      socket.once("connect", () => {
+        socket.destroy();
+        resolve();
+      });
+      socket.once("error", () => {
+        socket.destroy();
+        if (Date.now() > deadline) {
+          reject(new Error(`Timed out waiting for port ${port}`));
+          return;
+        }
+        setTimeout(attempt, 300);
+      });
+    })();
+  });
+}
+
+async function runMigrations(dataDir) {
+  const { runMigrations: migrate } = await import(
+    path.resolve(backendDist, "migrate.mjs")
+  );
+  await migrate(dataDir);
+}
+
+function startBackend(dataDir) {
+  backendProcess = spawn(
+    process.execPath,
+    [path.resolve(backendDist, "index.mjs")],
+    {
+      env: {
+        ...process.env,
+        PORT: String(BACKEND_PORT),
+        PGLITE_DATA_DIR: dataDir,
+        AUTH_MODE: "local",
+        LOCAL_AUTH_EMAIL: process.env.LOCAL_AUTH_EMAIL ?? "owner@barakah.local",
+        LOCAL_AUTH_PASSWORD: process.env.LOCAL_AUTH_PASSWORD ?? "barakah-local",
+        LOCAL_AUTH_FIRST_NAME:
+          process.env.LOCAL_AUTH_FIRST_NAME ?? "Shop Owner",
+        CORS_ORIGIN: `http://localhost:${FRONTEND_PORT}`,
+      },
+      stdio: "inherit",
+    },
+  );
+}
+
+function startFrontend() {
+  // The frontend must already be built for production first
+  // (see barakah-desktop-app/README.md) — this just runs `next start`.
+  const npxCmd = process.platform === "win32" ? "npx.cmd" : "npx";
+  frontendProcess = spawn(
+    npxCmd,
+    ["next", "start", "-p", String(FRONTEND_PORT)],
+    {
+      cwd: frontendDir,
+      env: {
+        ...process.env,
+        NEXT_PUBLIC_API_TARGET: `http://127.0.0.1:${BACKEND_PORT}`,
+      },
+      stdio: "inherit",
+      shell: process.platform === "win32",
+    },
+  );
+}
+
+function stopChildProcesses() {
+  backendProcess?.kill();
+  frontendProcess?.kill();
+}
+
+async function createWindow() {
+  const dataDir = path.join(app.getPath("userData"), "db");
+
+  console.log("Running database migrations...");
+  await runMigrations(dataDir);
+
+  console.log("Starting backend...");
+  startBackend(dataDir);
+  await waitForPort(BACKEND_PORT);
+
+  console.log("Starting frontend...");
+  startFrontend();
+  await waitForPort(FRONTEND_PORT);
+
+  const win = new BrowserWindow({
+    width: 1280,
+    height: 800,
+    title: "Barakah",
+  });
+  win.loadURL(`http://localhost:${FRONTEND_PORT}`);
+}
+
+app.whenReady().then(() => {
+  createWindow().catch((err) => {
+    console.error("Failed to start Barakah desktop app:", err);
+    app.quit();
+  });
+
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createWindow();
+    }
+  });
+});
+
+app.on("window-all-closed", () => {
+  stopChildProcesses();
+  if (process.platform !== "darwin") {
+    app.quit();
+  }
+});
+
+app.on("before-quit", stopChildProcesses);

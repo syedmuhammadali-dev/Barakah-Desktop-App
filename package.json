@@ -1,0 +1,36 @@
+{
+  "name": "barakah-desktop-app",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.js",
+  "scripts": {
+    "build:backend": "node ./build.mjs",
+    "generate": "drizzle-kit generate",
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.2.17",
+    "drizzle-orm": "^0.45.2"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.31.9",
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.25.8",
+    "esbuild-plugin-pino": "^2.3.3"
+  },
+  "build": {
+    "appId": "dev.barakah.desktop",
+    "productName": "Barakah",
+    "files": [
+      "electron/**/*",
+      "backend-dist/**/*",
+      "frontend-standalone/**/*"
+    ],
+    "win": {
+      "target": "nsis"
+    }
+  }
+}
