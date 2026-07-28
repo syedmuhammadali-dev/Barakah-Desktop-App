@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build as esbuild } from "esbuild";
 import esbuildPluginPino from "esbuild-plugin-pino";
-import { rm } from "node:fs/promises";
+import { rm, cp } from "node:fs/promises";
 
 // Some esbuild plugins (e.g. 'esbuild-plugin-pino') use `require` internally.
 globalThis.require = createRequire(import.meta.url);
@@ -98,6 +98,12 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);
     logLevel: "info",
     external: ["@electric-sql/pglite"],
     sourcemap: "linked",
+  });
+
+  // migrate() reads the SQL files off disk at runtime, so they need to sit
+  // next to the bundled migrate.mjs, not just be bundled as source strings.
+  await cp(path.resolve(here, "db-shim/migrations"), path.resolve(outDir, "migrations"), {
+    recursive: true,
   });
 }
 

@@ -1,1 +1,8 @@
 node_modules
+backend-dist
+frontend-standalone
+dist
+*.log
+test-pglite-data*
+.env
+.env.*
