@@ -1,6 +1,8 @@
 {
   "name": "barakah-desktop-app",
   "version": "0.0.1",
+  "description": "Barakah ERP as an offline desktop app, backed by an embedded PGlite database.",
+  "author": "syedmuhammadali-dev",
   "private": true,
   "type": "module",
   "main": "electron/main.js",
@@ -8,16 +10,19 @@
     "build:backend": "node ./build.mjs",
     "generate": "drizzle-kit generate",
     "start": "electron .",
-    "dist": "electron-builder"
+    "dist": "cross-env CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder",
+    "release": "cross-env CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --publish always"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.4",
     "@electric-sql/pglite-socket": "^0.2.7",
     "drizzle-orm": "^0.45.2",
+    "electron-updater": "^6.3.9",
     "helmet": "^8.2.0",
     "pino-http": "^10"
   },
   "devDependencies": {
+    "cross-env": "^7.0.3",
     "drizzle-kit": "^0.31.9",
     "electron": "^33.2.1",
     "electron-builder": "^25.1.8",
@@ -34,7 +39,17 @@
       "frontend-standalone/**/*"
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "syedmuhammadali-dev",
+      "repo": "Barakah-Desktop-App"
     }
   },
   "allowScripts": {

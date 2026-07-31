@@ -1,4 +1,5 @@
-import { app, BrowserWindow } from "electron";
+import { app, BrowserWindow, dialog } from "electron";
+import { autoUpdater } from "electron-updater";
 import { spawn } from "node:child_process";
 import net from "node:net";
 import path from "node:path";
@@ -113,6 +114,42 @@ function stopChildProcesses() {
   frontendProcess?.kill();
 }
 
+function setupAutoUpdater() {
+  // Nothing to check against in dev — GitHub Releases only exist once a
+  // packaged build has actually been published there.
+  if (!app.isPackaged) {
+    return;
+  }
+
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+
+  autoUpdater.on("update-downloaded", (info) => {
+    dialog
+      .showMessageBox({
+        type: "info",
+        title: "Update ready",
+        message: `A new version (${info.version}) has been downloaded.`,
+        detail: "It will be installed the next time you close Barakah, or you can restart now.",
+        buttons: ["Restart now", "Later"],
+        defaultId: 0,
+      })
+      .then(({ response }) => {
+        if (response === 0) {
+          autoUpdater.quitAndInstall();
+        }
+      });
+  });
+
+  autoUpdater.on("error", (err) => {
+    console.error("[auto-updater] error:", err);
+  });
+
+  autoUpdater.checkForUpdates().catch((err) => {
+    console.error("[auto-updater] check failed:", err);
+  });
+}
+
 async function createWindow() {
   const dataDir = path.join(app.getPath("userData"), "db");
 
@@ -138,6 +175,8 @@ async function createWindow() {
     title: "Barakah",
   });
   win.loadURL(`http://localhost:${FRONTEND_PORT}`);
+
+  setupAutoUpdater();
 }
 
 app.whenReady().then(() => {
