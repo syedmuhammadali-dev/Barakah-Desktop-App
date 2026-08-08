@@ -8,10 +8,12 @@
   "main": "electron/main.js",
   "scripts": {
     "build:backend": "node ./build.mjs",
+    "build:frontend": "node ./build-frontend.mjs",
+    "build": "npm run build:backend && npm run build:frontend",
     "generate": "drizzle-kit generate",
     "start": "electron .",
-    "dist": "cross-env CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder",
-    "release": "cross-env CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --publish always"
+    "dist": "npm run build && cross-env CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder",
+    "release": "npm run build && cross-env CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --publish always"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.4",
@@ -33,8 +35,13 @@
   "build": {
     "appId": "dev.barakah.desktop",
     "productName": "Barakah",
+    "asar": false,
     "files": [
       "electron/**/*",
+      "node_modules/**/*",
+      "package.json"
+    ],
+    "extraResources": [
       "backend-dist/**/*",
       "frontend-standalone/**/*"
     ],

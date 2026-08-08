@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build as esbuild } from "esbuild";
 import esbuildPluginPino from "esbuild-plugin-pino";
-import { rm, cp } from "node:fs/promises";
+import { rm, cp, readFile } from "node:fs/promises";
 
 // Some esbuild plugins (e.g. 'esbuild-plugin-pino') use `require` internally.
 globalThis.require = createRequire(import.meta.url);
@@ -103,9 +103,70 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);
 
   // migrate() reads the SQL files off disk at runtime, so they need to sit
   // next to the bundled migrate.mjs, not just be bundled as source strings.
-  await cp(path.resolve(here, "db-shim/migrations"), path.resolve(outDir, "migrations"), {
-    recursive: true,
-  });
+  await cp(
+    path.resolve(here, "db-shim/migrations"),
+    path.resolve(outDir, "migrations"),
+    {
+      recursive: true,
+    },
+  );
+
+  await copyBackendRuntimeDeps(outDir);
+}
+
+/**
+ * The bundled backend still resolves a few packages at runtime rather than
+ * having them inlined: pglite ships WASM that can't be bundled, and the
+ * backend's app.ts loads helmet/pino-http through createRequire, which
+ * esbuild leaves as a real require. Since backend-dist/ ships outside the
+ * asar, it needs its own node_modules for those to resolve.
+ *
+ * These are copied from this package's already-installed node_modules
+ * rather than running `npm install` inside backend-dist — npm treats a
+ * nested install as belonging to the parent project and prunes the
+ * parent's node_modules, which silently destroys the build environment.
+ */
+async function copyBackendRuntimeDeps(outDir) {
+  const rootModules = path.resolve(here, "node_modules");
+  const targetModules = path.resolve(outDir, "node_modules");
+  const roots = [
+    "@electric-sql/pglite",
+    "@electric-sql/pglite-socket",
+    "helmet",
+    "pino-http",
+  ];
+
+  const copied = new Set();
+
+  async function copyPackage(name) {
+    if (copied.has(name)) return;
+    const source = path.resolve(rootModules, name);
+    let manifest;
+    try {
+      manifest = JSON.parse(
+        await readFile(path.resolve(source, "package.json"), "utf8"),
+      );
+    } catch {
+      // Not installed at the top level (or is a built-in) — nothing to copy.
+      return;
+    }
+    copied.add(name);
+    await cp(source, path.resolve(targetModules, name), { recursive: true });
+
+    // Follow runtime deps only; devDependencies are irrelevant at runtime.
+    for (const dep of Object.keys(manifest.dependencies ?? {})) {
+      await copyPackage(dep);
+    }
+  }
+
+  await rm(targetModules, { recursive: true, force: true });
+  for (const name of roots) {
+    await copyPackage(name);
+  }
+
+  console.log(
+    `Copied ${copied.size} runtime packages into backend-dist/node_modules`,
+  );
 }
 
 buildAll().catch((err) => {
