@@ -16,9 +16,9 @@ async function buildAll() {
   const outDir = path.resolve(here, "backend-dist");
   await rm(outDir, { recursive: true, force: true });
 
-  // Bundle the REAL backend's entrypoints unmodified, except "@barakah/db"
-  // is aliased to our local PGlite-backed shim for this build only — the
-  // backend/ source tree and its own build are never touched.
+  // Bundle the REAL backend's entrypoints. The desktop app now uses the same
+  // Neon-backed database package as the web backend, so the old PGlite shim is
+  // no longer part of the runtime build path.
   await esbuild({
     entryPoints: [
       path.resolve(backendDir, "src/index.ts"),
@@ -30,9 +30,6 @@ async function buildAll() {
     outdir: outDir,
     outExtension: { ".js": ".mjs" },
     logLevel: "info",
-    alias: {
-      "@barakah/db": path.resolve(here, "db-shim/index.ts"),
-    },
     // Same "don't try to bundle native/optional deps" list as backend/build.mjs,
     // plus the packages this desktop build introduces.
     external: [
@@ -71,8 +68,6 @@ async function buildAll() {
       "firebase-admin",
       "mysql2",
       "electron",
-      "@electric-sql/pglite",
-      "@electric-sql/pglite-socket",
     ],
     sourcemap: "linked",
     plugins: [esbuildPluginPino({ transports: ["pino-pretty"] })],
@@ -88,38 +83,14 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);
     },
   });
 
-  // Bundle the migration runner used by the Electron main process.
-  await esbuild({
-    entryPoints: [path.resolve(here, "db-shim/migrate.ts")],
-    platform: "node",
-    bundle: true,
-    format: "esm",
-    outdir: outDir,
-    outExtension: { ".js": ".mjs" },
-    logLevel: "info",
-    external: ["@electric-sql/pglite"],
-    sourcemap: "linked",
-  });
-
-  // migrate() reads the SQL files off disk at runtime, so they need to sit
-  // next to the bundled migrate.mjs, not just be bundled as source strings.
-  await cp(
-    path.resolve(here, "db-shim/migrations"),
-    path.resolve(outDir, "migrations"),
-    {
-      recursive: true,
-    },
-  );
-
   await copyBackendRuntimeDeps(outDir);
 }
 
 /**
  * The bundled backend still resolves a few packages at runtime rather than
- * having them inlined: pglite ships WASM that can't be bundled, and the
- * backend's app.ts loads helmet/pino-http through createRequire, which
- * esbuild leaves as a real require. Since backend-dist/ ships outside the
- * asar, it needs its own node_modules for those to resolve.
+ * having them inlined: the backend's app.ts loads helmet/pino-http through
+ * createRequire, which esbuild leaves as a real require. Since backend-dist/
+ * ships outside the asar, it needs its own node_modules for those to resolve.
  *
  * These are copied from this package's already-installed node_modules
  * rather than running `npm install` inside backend-dist — npm treats a
@@ -127,11 +98,13 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);
  * parent's node_modules, which silently destroys the build environment.
  */
 async function copyBackendRuntimeDeps(outDir) {
-  const rootModules = path.resolve(here, "node_modules");
+  const moduleRoots = [
+    path.resolve(here, "node_modules"),
+    path.resolve(backendDir, "node_modules"),
+  ];
   const targetModules = path.resolve(outDir, "node_modules");
   const roots = [
-    "@electric-sql/pglite",
-    "@electric-sql/pglite-socket",
+    "@neondatabase/serverless",
     "helmet",
     "pino-http",
   ];
@@ -140,7 +113,21 @@ async function copyBackendRuntimeDeps(outDir) {
 
   async function copyPackage(name) {
     if (copied.has(name)) return;
-    const source = path.resolve(rootModules, name);
+    let source = "";
+    for (const moduleRoot of moduleRoots) {
+      const candidate = path.resolve(moduleRoot, name);
+      try {
+        await readFile(path.resolve(candidate, "package.json"), "utf8");
+        source = candidate;
+        break;
+      } catch {
+        // Try the next module root.
+      }
+    }
+    if (!source) {
+      return;
+    }
+
     let manifest;
     try {
       manifest = JSON.parse(

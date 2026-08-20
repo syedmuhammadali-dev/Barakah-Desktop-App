@@ -46,7 +46,6 @@ const frontendDir = path.resolve(resourceRoot, "frontend-standalone");
 
 const BACKEND_PORT = 3002;
 const FRONTEND_PORT = 3000;
-const DB_VIEWER_PORT = 5433;
 
 let backendProcess = null;
 let frontendProcess = null;
@@ -72,26 +71,18 @@ function waitForPort(port, timeoutMs = 90000) {
   });
 }
 
-function runMigrations(dataDir) {
-  // Run in a real, unpatched `node` process — PGlite's WASM engine can
-  // fail to initialize inside Electron's patched main-process Node even
-  // though it works fine under plain `node` (which is how the spawned
-  // backend below also runs it, successfully).
-  return new Promise((resolve, reject) => {
-    const child = spawn(
-      process.execPath,
-      [path.resolve(backendDist, "migrate.mjs"), dataDir],
-      { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, stdio: "inherit" },
+function getDatabaseUrl() {
+  const databaseUrl =
+    process.env.DATABASE_URL ?? process.env.NEON_DATABASE_URL ?? "";
+  if (!databaseUrl) {
+    throw new Error(
+      "DATABASE_URL must point to your Neon Postgres database before starting the desktop app.",
     );
-    child.on("exit", (code) => {
-      if (code === 0) resolve();
-      else reject(new Error(`Migration process exited with code ${code}`));
-    });
-    child.on("error", reject);
-  });
+  }
+  return databaseUrl;
 }
 
-function startBackend(dataDir) {
+function startBackend() {
   backendProcess = spawn(
     process.execPath,
     [path.resolve(backendDist, "index.mjs")],
@@ -105,18 +96,13 @@ function startBackend(dataDir) {
         // ship, and the real deployed backend avoids it the same way.
         NODE_ENV: "production",
         PORT: String(BACKEND_PORT),
-        PGLITE_DATA_DIR: dataDir,
+        DATABASE_URL: getDatabaseUrl(),
         AUTH_MODE: "local",
         LOCAL_AUTH_EMAIL: process.env.LOCAL_AUTH_EMAIL ?? "owner@barakah.local",
         LOCAL_AUTH_PASSWORD: process.env.LOCAL_AUTH_PASSWORD ?? "barakah-local",
         LOCAL_AUTH_FIRST_NAME:
           process.env.LOCAL_AUTH_FIRST_NAME ?? "Shop Owner",
         CORS_ORIGIN: `http://localhost:${FRONTEND_PORT}`,
-        // Only expose the DB-browsing socket on unpackaged (`npm start`)
-        // dev runs — never in a real installed build, so a shop owner's
-        // data is never reachable this way.
-        ENABLE_DB_VIEWER: String(!app.isPackaged),
-        DB_VIEWER_PORT: String(DB_VIEWER_PORT),
       },
       stdio: "inherit",
     },
@@ -194,19 +180,9 @@ function setupAutoUpdater() {
 }
 
 async function createWindow() {
-  const dataDir = path.join(app.getPath("userData"), "db");
-
-  log("Running database migrations...");
-  await runMigrations(dataDir);
-
   log("Starting backend...");
-  startBackend(dataDir);
+  startBackend();
   await waitForPort(BACKEND_PORT);
-  if (!app.isPackaged) {
-    console.log(
-      `[db-viewer] Dev build — connect pgAdmin/psql to localhost:${DB_VIEWER_PORT} (any username/password, database "postgres") to browse local data.`,
-    );
-  }
 
   log("Starting frontend...");
   startFrontend();
