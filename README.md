@@ -8,7 +8,7 @@ A desktop shell (Electron) that runs the real Barakah frontend and backend fully
 - `db-shim/index.ts` is a drop-in replacement for `@barakah/db`, backed by PGlite instead of Neon. It reuses the real schema definitions from `backend/lib/db/src/schema` unchanged (they're plain Drizzle table definitions with no Neon-specific code).
 - `build.mjs` bundles the real backend's entrypoints (`backend/src/index.ts`, `backend/src/app.ts`) with esbuild, aliasing `@barakah/db` to `db-shim/index.ts` **for this build only**, and copies the runtime packages the bundle still resolves at import time (pglite's WASM, helmet/pino-http via `createRequire`) into `backend-dist/node_modules` — the deployed web backend keeps using the real `@barakah/db` package against Neon, completely untouched.
 - `build-frontend.mjs` builds the real frontend with Next.js's `output: "standalone"` mode (opt-in via the `BUILD_STANDALONE` env var frontend/next.config.mjs reads — unset for the normal web deploy, so that build is unaffected) and copies the resulting self-contained server, its static assets, and `public/` into `frontend-standalone/`.
-- `electron/main.js` runs the PGlite migrations, spawns the bundled backend and the bundled frontend server as local child processes on `localhost:3002`/`localhost:3000`, and opens a window pointed at the frontend. Both are shipped as `extraResources` (outside the asar archive) with `asar: false`, since they're launched as real Node processes reading real files, not loaded through Electron's module system.
+- `electron/main.js` expects `NEON_DATABASE_URL` (or `DATABASE_URL`), spawns the bundled backend and the bundled frontend server as local child processes on `localhost:3002`/`localhost:3000`, and opens a window pointed at the frontend. Both are shipped as `extraResources` (outside the asar archive) with `asar: false`, since they're launched as real Node processes reading real files, not loaded through Electron's module system.
 
 ## One-time setup
 
@@ -29,7 +29,7 @@ npm run build   # builds backend-dist/ and frontend-standalone/
 npm start
 ```
 
-`npm run build` runs `build:backend` and `build:frontend` in sequence (each can also be run on its own). On first launch, migrations create the schema in a PGlite data directory under Electron's per-user app-data folder (`app.getPath("userData")/db`) — this is where all local shop data lives, persisted across restarts.
+`npm run build` runs `build:backend` and `build:frontend` in sequence (each can also be run on its own). Before starting, set `NEON_DATABASE_URL` so the backend can connect to Neon.
 
 ### Diagnosing a startup failure
 
@@ -37,15 +37,7 @@ Windows GUI apps have no attached console, so `console.log` alone is invisible o
 
 ## Browsing the local database with pgAdmin
 
-`npm start` (unpackaged dev runs only — never in a real installed build) also opens a small Postgres wire-protocol socket on the same PGlite instance, so you can inspect the data with a normal Postgres client:
-
-1. Run `npm start` as usual and watch the console (or `barakah.log`) for `[db-viewer] Dev build — connect pgAdmin/psql to localhost:5433 ...`.
-2. In pgAdmin: **Add New Server** → any name → Connection tab: Host `localhost`, Port `5433`, Database `postgres`, username/password can be anything (the socket doesn't enforce auth — it's localhost-only and dev-only by design).
-3. You'll see all the real tables (`products`, `sales`, `users`, etc.) with live data from whatever the app is currently doing.
-
-Only one process can hold the PGlite data directory open at a time — this works because the socket server runs *inside* the same backend process that already owns the database (via `db-shim/index.ts`), not as a separate script. Don't try to point a second standalone script at the same data directory while the app is running.
-
-This socket is controlled by `ENABLE_DB_VIEWER`/`DB_VIEWER_PORT` env vars, which `electron/main.js` only sets when `!app.isPackaged` — a real shop owner's installed app never opens this port.
+If you want to inspect the live database, connect pgAdmin/psql/DBeaver directly to the Neon connection string you set in `NEON_DATABASE_URL`.
 
 ## Packaging an installer
 

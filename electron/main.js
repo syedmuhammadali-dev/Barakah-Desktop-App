@@ -73,10 +73,10 @@ function waitForPort(port, timeoutMs = 90000) {
 
 function getDatabaseUrl() {
   const databaseUrl =
-    process.env.DATABASE_URL ?? process.env.NEON_DATABASE_URL ?? "";
+    process.env.NEON_DATABASE_URL ?? process.env.DATABASE_URL ?? "";
   if (!databaseUrl) {
     throw new Error(
-      "DATABASE_URL must point to your Neon Postgres database before starting the desktop app.",
+      "NEON_DATABASE_URL (or DATABASE_URL) must point to your Neon Postgres database before starting the desktop app.",
     );
   }
   return databaseUrl;
@@ -96,6 +96,7 @@ function startBackend() {
         // ship, and the real deployed backend avoids it the same way.
         NODE_ENV: "production",
         PORT: String(BACKEND_PORT),
+        NEON_DATABASE_URL: getDatabaseUrl(),
         DATABASE_URL: getDatabaseUrl(),
         AUTH_MODE: "local",
         LOCAL_AUTH_EMAIL: process.env.LOCAL_AUTH_EMAIL ?? "owner@barakah.local",
