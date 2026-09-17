@@ -1,15 +1,15 @@
-import { app, BrowserWindow, dialog } from "electron";
-// electron-updater is CommonJS; a named ESM import of it throws at load
-// time ("Named export 'autoUpdater' not found"), which crashes the main
-// process before any of this file runs. Import the default and destructure.
-import electronUpdater from "electron-updater";
-import { spawn } from "node:child_process";
-import fs from "node:fs";
-import net from "node:net";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const { autoUpdater } = electronUpdater;
+// This file is deliberately .cjs (CommonJS), not ESM. Electron's own
+// "electron"/"electron-updater" module bindings are injected through the
+// classic CommonJS require() hook — an ESM `import` of either resolves
+// through Node's plain module loader instead, which crashes at startup
+// ("Cannot read properties of undefined (reading 'exports')") since it
+// never sees Electron's real API. require() has none of that problem, so
+// this file (and only this one) opts out of the rest of the app's ESM.
+const { app, BrowserWindow, dialog } = require("electron");
+const { spawn } = require("node:child_process");
+const fs = require("node:fs");
+const net = require("node:net");
+const path = require("node:path");
 
 // Windows GUI builds have no attached console, so anything written to
 // stdout is lost. Mirror it to a file next to the user's data instead —
@@ -33,8 +33,7 @@ process.on("unhandledRejection", (err) => {
   log("UNHANDLED REJECTION:", err?.stack || String(err));
 });
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const desktopRoot = path.resolve(here, "..");
+const desktopRoot = path.resolve(__dirname, "..");
 
 // backend-dist/ and frontend-standalone/ ship as extraResources — outside
 // the asar archive, because both are spawned as real Node child processes
@@ -143,6 +142,13 @@ function setupAutoUpdater() {
   if (!app.isPackaged) {
     return;
   }
+
+  // Deferred until here (rather than required at module load) because
+  // electron-updater eagerly constructs its updater on first access and
+  // reads app.getVersion() while doing so — that only resolves correctly
+  // once Electron's app is actually ready, which is already guaranteed by
+  // this function only ever being called from within app.whenReady().
+  const { autoUpdater } = require("electron-updater");
 
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;

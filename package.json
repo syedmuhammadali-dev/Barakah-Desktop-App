@@ -5,7 +5,7 @@
   "author": "syedmuhammadali-dev",
   "private": true,
   "type": "module",
-  "main": "electron/main.js",
+  "main": "electron/main.cjs",
   "scripts": {
     "build:backend": "node ./build.mjs",
     "build:frontend": "node ./build-frontend.mjs",
