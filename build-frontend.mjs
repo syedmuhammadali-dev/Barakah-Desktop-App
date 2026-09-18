@@ -32,7 +32,13 @@ async function exists(target) {
 
 async function main() {
   console.log("Building frontend in standalone mode...");
-  const result = spawnSync("npm", ["run", "build"], {
+  // On Windows, npm is actually npm.cmd, so spawning it needs shell:true to
+  // resolve — but passing a separate args array together with shell:true
+  // triggers Node's DEP0190 warning (args aren't escaped, just concatenated).
+  // The args here are fixed string literals we wrote ourselves, not
+  // untrusted input, so there's nothing to escape — passing the whole
+  // command as one string sidesteps the warning without changing behavior.
+  const result = spawnSync("npm run build", {
     cwd: frontendDir,
     env: {
       ...process.env,
