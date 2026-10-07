@@ -8,7 +8,7 @@ A desktop shell (Electron) that runs the real Barakah frontend and backend fully
 - `db-shim/index.ts` is a drop-in replacement for `@barakah/db`, backed by PGlite instead of Neon. It reuses the real schema definitions from `backend/lib/db/src/schema` unchanged (they're plain Drizzle table definitions with no Neon-specific code).
 - `build.mjs` bundles the real backend's entrypoints (`backend/src/index.ts`, `backend/src/app.ts`) with esbuild, aliasing `@barakah/db` to `db-shim/index.ts` **for this build only**, and copies the runtime packages the bundle still resolves at import time (pglite's WASM, helmet/pino-http via `createRequire`) into `backend-dist/node_modules` — the deployed web backend keeps using the real `@barakah/db` package against Neon, completely untouched.
 - `build-frontend.mjs` builds the real frontend with Next.js's `output: "standalone"` mode (opt-in via the `BUILD_STANDALONE` env var frontend/next.config.mjs reads — unset for the normal web deploy, so that build is unaffected) and copies the resulting self-contained server, its static assets, and `public/` into `frontend-standalone/`.
-- `electron/main.js` expects `NEON_DATABASE_URL` (or `DATABASE_URL`), spawns the bundled backend and the bundled frontend server as local child processes on `localhost:3002`/`localhost:3000`, and opens a window pointed at the frontend. Both are shipped as `extraResources` (outside the asar archive) with `asar: false`, since they're launched as real Node processes reading real files, not loaded through Electron's module system.
+- `electron/main.cjs` expects `NEON_DATABASE_URL` (or `DATABASE_URL`), spawns the bundled backend and the bundled frontend server as local child processes on `localhost:3002`/`localhost:3000`, and opens a window pointed at the frontend. Both are shipped as `extraResources` (outside the asar archive) with `asar: false`, since they're launched as real Node processes reading real files, not loaded through Electron's module system. The entry point is intentionally genuine CommonJS (`.cjs`, `require()`), not ESM `import` — electron-updater reads `app.getVersion()` eagerly on first access, which crashes the app before `app.whenReady()` if imported before then via ESM's hoisted imports.
 
 ## One-time setup
 
@@ -33,7 +33,7 @@ npm start
 
 ### Diagnosing a startup failure
 
-Windows GUI apps have no attached console, so `console.log` alone is invisible once packaged. `electron/main.js` mirrors its own startup log (migrations, backend/frontend spawn, any uncaught error) to `<userData>/barakah.log` — check that file first if the window never opens.
+Windows GUI apps have no attached console, so `console.log` alone is invisible once packaged. `electron/main.cjs` mirrors its own startup log (migrations, backend/frontend spawn, any uncaught error) to `<userData>/barakah.log` — check that file first if the window never opens.
 
 ## Browsing the local database with pgAdmin
 
